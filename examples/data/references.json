@@ -1,0 +1,90 @@
+[
+  {
+    "record_id": "sample-01",
+    "t_unix": 1577836800.0,
+    "device": "hilo_cuff",
+    "values": {
+      "sys": 126,
+      "dia": 79,
+      "map": 89,
+      "hr": 69
+    }
+  },
+  {
+    "record_id": "sample-02",
+    "t_unix": 1577836844.0,
+    "device": "hilo_cuff",
+    "values": {
+      "sys": 126,
+      "dia": 79,
+      "map": 89,
+      "hr": 69
+    }
+  },
+  {
+    "record_id": "sample-03",
+    "t_unix": 1577836889.0,
+    "device": "hilo_cuff",
+    "values": {
+      "sys": 127,
+      "dia": 78,
+      "map": 94,
+      "hr": 68
+    }
+  },
+  {
+    "record_id": "sample-04",
+    "t_unix": 1577836934.0,
+    "device": "hilo_cuff",
+    "values": {
+      "sys": 128,
+      "dia": 79,
+      "map": 91,
+      "hr": 70
+    }
+  },
+  {
+    "record_id": "sample-05",
+    "t_unix": 1577837377.0,
+    "device": "hilo_cuff",
+    "values": {
+      "sys": 129,
+      "dia": 77,
+      "map": 100,
+      "hr": 70
+    }
+  },
+  {
+    "record_id": "sample-06",
+    "t_unix": 1577837411.0,
+    "device": "hilo_cuff",
+    "values": {
+      "sys": 129,
+      "dia": 77,
+      "map": 100,
+      "hr": 70
+    }
+  },
+  {
+    "record_id": "sample-07",
+    "t_unix": 1577837478.0,
+    "device": "hilo_cuff",
+    "values": {
+      "sys": 130,
+      "dia": 78,
+      "map": 86,
+      "hr": 71
+    }
+  },
+  {
+    "record_id": "sample-08",
+    "t_unix": 1577837543.0,
+    "device": "hilo_cuff",
+    "values": {
+      "sys": 128,
+      "dia": 78,
+      "map": 92,
+      "hr": 69
+    }
+  }
+]

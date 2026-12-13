@@ -1,0 +1,32 @@
+{
+  "schema_version": "0.1",
+  "fs": 100.0,
+  "t0": "2020-01-01T00:40:46+00:00",
+  "channels": [
+    {
+      "name": "ppg0",
+      "wavelength_nm": null,
+      "site": null
+    },
+    {
+      "name": "ppg1",
+      "wavelength_nm": null,
+      "site": null
+    }
+  ],
+  "device": {
+    "model": "hilo_band",
+    "firmware": null,
+    "raw_resolution_bits": 24,
+    "raw_fs": 100.0
+  },
+  "units": "a.u.",
+  "record_id": "rec-07",
+  "subject_id": "subject-01",
+  "history": [
+    "adapter:hilo_band(invert)",
+    "benchmark:deidentified"
+  ],
+  "quality": {},
+  "meta": {}
+}

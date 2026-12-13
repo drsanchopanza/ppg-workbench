@@ -1,0 +1,267 @@
+"""Benchmark: how close do model outputs from band PPG come to simultaneous cuff readings?
+
+    python benchmarks/cuff-agreement/run.py            # writes results.md and agreement.png
+    python benchmarks/cuff-agreement/run.py --pdf out/cuff-agreement.pdf   # plus a PDF report
+
+Fixed protocol (see README.md): the ``calibration`` cuff readings set the personal offset, the
+``train`` pairs train the models of path A and fine-tune the prior, the ``test`` readings are
+used for nothing but scoring. Method comparison on the stated data only - not a validation.
+
+Needs the ml extra:  pip install -e ".[ml]"
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+from ppgwb import PPGRecord
+from ppgwb.devices.base import RawRecording, ReferenceValue
+from ppgwb.features import FEATURE_KEYS, features_from_record
+
+HERE = Path(__file__).parent
+DATA = HERE / "data"
+TARGETS = ("sys", "dia")
+OFFSET_ONLY = "calibration offset only"
+
+
+def load() -> tuple[list[RawRecording], list[dict]]:
+    records = []
+    for jf in sorted(DATA.glob("rec-*.json")):
+        rec = PPGRecord.load(jf.with_suffix(""))
+        records.append(
+            RawRecording(
+                device="example",
+                t0_unix=rec.t0.timestamp(),
+                fs=rec.fs,
+                samples=rec.signal,
+                channel_names=[c.name for c in rec.channels],
+                record_id=rec.record_id,
+                meta={"standardized": True},
+            )
+        )
+    refs = json.loads((DATA / "references.json").read_text())
+    return records, refs
+
+
+def _features(raw: RawRecording) -> np.ndarray:
+    from ppgwb.standardize import to_record
+
+    f = features_from_record(to_record(raw))
+    return np.array([f.get(k, np.nan) for k in FEATURE_KEYS], dtype=float)
+
+
+def build_models(X_train: np.ndarray, y_train: dict[str, np.ndarray]) -> dict[str, dict]:
+    """``{target: {name: fitted residual model}}`` for path A, the prior and its fine-tune."""
+    from sklearn.base import clone
+
+    from ppgwb.models.baselines import feature_models
+    from ppgwb.models.portable import FineTuneRidge, RidgeBaseModel, default_base_path
+
+    names = list(FEATURE_KEYS)
+    hr, gate = names.index("hr_mean"), names.index("quality")
+    out: dict[str, dict] = {}
+    for t in TARGETS:
+        models: dict = {}
+        base = RidgeBaseModel.load(default_base_path(t))
+        models["prior (B)"] = base
+        models["prior (B) + fine-tune"] = FineTuneRidge(base, 10.0).fit(X_train, y_train[t])
+        for name, m in feature_models(hr, gate).items():
+            try:
+                models[f"A: {name}"] = clone(m).fit(X_train, y_train[t])
+            except ValueError:
+                continue  # too few training pairs for this model
+        out[t] = models
+    return out
+
+
+def evaluate(records, refs) -> dict:
+    by_id = {r.record_id: r for r in records}
+    role = {r["record_id"]: r for r in refs}
+    cal = {r["t_unix"]: r["values"] for r in refs if r["role"] == "calibration"}  # unique
+    offset = {t: float(np.median([v[t] for v in cal.values()])) for t in TARGETS}
+    train = [r for r in refs if r["role"] == "train"]
+    test = [r for r in refs if r["role"] == "test"]
+    X_train = np.array([_features(by_id[r["record_id"]]) for r in train])
+    y_train = {t: np.array([r["values"][t] - offset[t] for r in train]) for t in TARGETS}
+    models = build_models(X_train, y_train)
+
+    rows = []  # one per test reading
+    for r in test:
+        x = _features(by_id[r["record_id"]])[None, :]
+        preds = {t: {OFFSET_ONLY: offset[t]} for t in TARGETS}
+        for t in TARGETS:
+            for name, m in models[t].items():
+                preds[t][name] = float(np.ravel(m.predict(x))[0]) + offset[t]
+        rows.append(
+            {"record_id": r["record_id"], "cuff": role[r["record_id"]]["values"], "pred": preds}
+        )
+    names = [OFFSET_ONLY, *models["sys"]]
+    summary = {}
+    for t in TARGETS:
+        for n in names:
+            d = np.array([row["pred"][t][n] - row["cuff"][t] for row in rows])
+            summary.setdefault(n, {})[t] = {
+                "bias": float(d.mean()),
+                "mae": float(np.abs(d).mean()),
+                "max": float(np.abs(d).max()),
+            }
+    return {
+        "offset": offset,
+        "n": {"calibration": len(cal), "train": len(train), "test": len(test)},
+        "rows": rows,
+        "summary": summary,
+        "names": names,
+        "models": models,
+    }
+
+
+def _f(v: float, nd: int = 1) -> str:
+    return "-" if v is None or math.isnan(v) else f"{v:+.{nd}f}" if nd < 0 else f"{v:.{nd}f}"
+
+
+def write_results(res: dict, path: Path) -> None:
+    s, names = res["summary"], res["names"]
+    order = sorted(names, key=lambda n: s[n]["sys"]["mae"] + s[n]["dia"]["mae"])
+    L = [
+        "# Results: cuff agreement",
+        "",
+        "Generated by `run.py` - do not edit by hand. Method comparison on the data in `data/`",
+        "only: one subject, few readings. **Not a validation, not for any medical purpose**",
+        "(see [DISCLAIMER.md](../../DISCLAIMER.md)).",
+        "",
+        f"Personal offset (median of {res['n']['calibration']} calibration readings): "
+        f"sys {res['offset']['sys']:.1f}, dia {res['offset']['dia']:.1f} mmHg. "
+        f"Training pairs: {res['n']['train']}. Test readings: {res['n']['test']}.",
+        "",
+        "## Deviation from the cuff over the test readings [mmHg]",
+        "",
+        "d = model output - cuff reading. Bias = mean d, MAE = mean |d|, max = largest |d|.",
+        "",
+        "| model | sys bias | sys MAE | sys max | dia bias | dia MAE | dia max |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for n in order:
+        a, b = s[n]["sys"], s[n]["dia"]
+        L.append(
+            f"| {n} | {a['bias']:+.1f} | {a['mae']:.1f} | {a['max']:.1f} | "
+            f"{b['bias']:+.1f} | {b['mae']:.1f} | {b['max']:.1f} |"
+        )
+    show = [OFFSET_ONLY, "prior (B)", "prior (B) + fine-tune", order[0]]
+    show = list(dict.fromkeys(n for n in show if n in names))
+    L += [
+        "",
+        "## Per test reading (sys / dia, mmHg)",
+        "",
+        "| reading | cuff | " + " | ".join(show) + " |",
+        "|---|---|" + "---|" * len(show),
+    ]
+    for row in res["rows"]:
+        c = row["cuff"]
+        cells = [f"{row['pred']['sys'][n]:.0f} / {row['pred']['dia'][n]:.0f}" for n in show]
+        L.append(
+            f"| {row['record_id']} | {c['sys']:.0f} / {c['dia']:.0f} | " + " | ".join(cells) + " |"
+        )
+    L += [
+        "",
+        "![deviation per model](agreement.png)",
+        "",
+        "## Reading the numbers",
+        "",
+        f"- `{OFFSET_ONLY}` ignores the PPG and always outputs the calibration value. A model",
+        "  only adds something if it beats this row.",
+        "- `A:` models are trained on the few training pairs only; with this little data they",
+        "  mostly reproduce the training mean.",
+        "- The test readings were taken within a few minutes: they show agreement at one",
+        "  moment, not whether a model follows changes in blood pressure.",
+        "",
+    ]
+    path.write_text("\n".join(L))
+
+
+def write_plot(res: dict, path: Path) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    names = res["names"]
+    fig, axes = plt.subplots(1, 2, figsize=(9, 0.35 * len(names) + 1.4), sharey=True)
+    for ax, t in zip(axes, TARGETS, strict=True):
+        for k, n in enumerate(reversed(names)):
+            d = [row["pred"][t][n] - row["cuff"][t] for row in res["rows"]]
+            ax.scatter(d, [k] * len(d), s=14, color="#1f4e79", alpha=0.8)
+        ax.axvline(0, color="#c0392b", lw=1, ls="--")
+        ax.set_title(f"{t}: model output - cuff [mmHg]", fontsize=9)
+        ax.tick_params(labelsize=8)
+        lim = max(8.0, *(abs(r["pred"][t][n] - r["cuff"][t]) for r in res["rows"] for n in names))
+        ax.set_xlim(-lim * 1.1, lim * 1.1)
+    axes[0].set_yticks(range(len(names)), list(reversed(names)), fontsize=8)
+    fig.text(
+        0.01,
+        0.005,
+        "One dot per test reading. Research output, not a measurement.",
+        fontsize=7,
+        color="0.4",
+    )
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+def write_pdf(res: dict, records, refs, path: Path) -> None:
+    from ppgwb.io import RawStore
+    from ppgwb.models.fitted import FittedModelSet
+    from ppgwb.report import build_report
+
+    nan = float("nan")
+    ms = FittedModelSet(
+        list(FEATURE_KEYS),
+        res["models"],
+        {t: dict.fromkeys(res["models"][t], nan) for t in TARGETS},
+        [(float("-inf"), res["offset"])],
+        label="benchmark cuff-agreement (see results.md)",
+    )
+    test_ids = {r["record_id"] for r in refs if r["role"] == "test"}
+    with tempfile.TemporaryDirectory() as tmp, RawStore(Path(tmp) / "b.sqlite") as store:
+        store.add_references(
+            [
+                ReferenceValue(
+                    "hilo_cuff", r["t_unix"], r["values"], {"ok": True, "tag": r["role"]}
+                )
+                for r in refs
+            ]
+        )
+        build_report(
+            path,
+            store=store,
+            sections=["recordings", "predictions"],
+            recordings=[r for r in records if r.record_id in test_ids],
+            model_set=ms,
+            subtitle="benchmark cuff-agreement",
+        )
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--pdf", help="also write a PDF report for the test recordings")
+    args = ap.parse_args()
+    records, refs = load()
+    res = evaluate(records, refs)
+    write_results(res, HERE / "results.md")
+    write_plot(res, HERE / "agreement.png")
+    print(f"wrote {HERE / 'results.md'} and agreement.png")
+    if args.pdf:
+        out = Path(args.pdf)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        write_pdf(res, records, refs, out)
+        print(f"wrote {out}")
+
+
+if __name__ == "__main__":
+    main()

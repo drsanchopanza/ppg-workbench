@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# Secrets and local config
+.env
+.env.*
+*.pem
+*.key
+
+# Personal / raw data: never committed. Only curated samples in examples/data/.
+/data/
+/export/
+/report/
+*.pdf
+*.sqlite
+*.sqlite3
+*.db
+*.log
+runs/
+outputs/
+
+# Third-party sources and literature (reference by link/DOI instead)
+ext/
+papers/
+*.pdf
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+
+# but keep the curated example dataset
+!examples/data/
+!examples/data/**

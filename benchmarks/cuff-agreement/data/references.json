@@ -1,0 +1,142 @@
+[
+  {
+    "record_id": "rec-01",
+    "t_unix": 1577836842.0,
+    "device": "hilo_cuff",
+    "role": "train",
+    "values": {
+      "sys": 139.0,
+      "dia": 88.0
+    }
+  },
+  {
+    "record_id": "rec-02",
+    "t_unix": 1577838681.0,
+    "device": "hilo_cuff",
+    "role": "calibration",
+    "values": {
+      "sys": 126.0,
+      "dia": 79.0
+    }
+  },
+  {
+    "record_id": "rec-03",
+    "t_unix": 1577838681.0,
+    "device": "hilo_cuff",
+    "role": "calibration",
+    "values": {
+      "sys": 126.0,
+      "dia": 79.0
+    }
+  },
+  {
+    "record_id": "rec-04",
+    "t_unix": 1577838726.0,
+    "device": "hilo_cuff",
+    "role": "calibration",
+    "values": {
+      "sys": 127.0,
+      "dia": 78.0
+    }
+  },
+  {
+    "record_id": "rec-05",
+    "t_unix": 1577838770.0,
+    "device": "hilo_cuff",
+    "role": "calibration",
+    "values": {
+      "sys": 128.0,
+      "dia": 79.0
+    }
+  },
+  {
+    "record_id": "rec-06",
+    "t_unix": 1577839250.0,
+    "device": "hilo_cuff",
+    "role": "train",
+    "values": {
+      "sys": 129.0,
+      "dia": 77.0
+    }
+  },
+  {
+    "record_id": "rec-07",
+    "t_unix": 1577839250.0,
+    "device": "hilo_cuff",
+    "role": "train",
+    "values": {
+      "sys": 129.0,
+      "dia": 77.0
+    }
+  },
+  {
+    "record_id": "rec-08",
+    "t_unix": 1577839316.0,
+    "device": "hilo_cuff",
+    "role": "train",
+    "values": {
+      "sys": 130.0,
+      "dia": 78.0
+    }
+  },
+  {
+    "record_id": "rec-09",
+    "t_unix": 1577839377.0,
+    "device": "hilo_cuff",
+    "role": "train",
+    "values": {
+      "sys": 128.0,
+      "dia": 78.0
+    }
+  },
+  {
+    "record_id": "rec-10",
+    "t_unix": 1577839377.0,
+    "device": "hilo_cuff",
+    "role": "train",
+    "values": {
+      "sys": 128.0,
+      "dia": 78.0
+    }
+  },
+  {
+    "record_id": "rec-11",
+    "t_unix": 1577931799.388801,
+    "device": "hilo_cuff",
+    "role": "test",
+    "values": {
+      "sys": 138.0,
+      "dia": 87.0
+    }
+  },
+  {
+    "record_id": "rec-12",
+    "t_unix": 1577931886.6450887,
+    "device": "hilo_cuff",
+    "role": "test",
+    "values": {
+      "sys": 133.0,
+      "dia": 87.0
+    }
+  },
+  {
+    "record_id": "rec-13",
+    "t_unix": 1577931929.9800653,
+    "device": "hilo_cuff",
+    "role": "test",
+    "values": {
+      "sys": 135.0,
+      "dia": 86.0
+    }
+  },
+  {
+    "record_id": "rec-14",
+    "t_unix": 1577931968.9059606,
+    "device": "hilo_cuff",
+    "role": "test",
+    "values": {
+      "sys": 132.0,
+      "dia": 85.0
+    }
+  }
+]
