@@ -56,6 +56,7 @@ Requires Python ≥ 3.11.
 ppgwb devices                    # list registered device readers
 ppgwb scan                       # find supported devices nearby and their BLE addresses
 ppgwb battery                    # battery level history of your devices
+ppgwb context --daily            # steps, activity and sleep from the band (experimental)
 ppgwb pair hilo_band --account you@example.org   # one-time pairing of your own band
 ppgwb read hilo_band             # fetch recordings from the band (read-only), see docs/devices
 ppgwb measure hilo_cuff          # take a cuff reference measurement
