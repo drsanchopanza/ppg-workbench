@@ -176,21 +176,72 @@ tested on a single device only.
 
 ### Context data (`--context`, experimental)
 
-Besides the PPG recordings the band stores a second kind of data, presumably motion / activity.
-Its format is **unknown**; it is fetched and stored raw so it can be analysed later:
+Besides the PPG recordings the band stores context data: activity, steps and sleep per
+10-minute window. It is fetched and stored raw, and decoded on demand:
 
 ```bash
-ppgwb read hilo_band --context
+ppgwb read hilo_band --context          # fetch and store the raw packets
+ppgwb context --from 2020-01-01         # one line per 10-minute window
+ppgwb context --daily                   # one line per day with totals
+ppgwb context --csv out/context.csv     # all windows, including the unknown fields
 ```
+
+Example (a 35-minute run):
+
+```
+window end         walk    run  other  sleep  still  light    mod    int   rest    chg
+2020-01-01 14:56    120      9     12      0    358    202     32      2    358      0
+2020-01-01 15:06    101   1295      0      0      0     45     41    514      0      0
+2020-01-01 15:16      0   1498      0      0      0      0      0    600      0      0
+2020-01-01 15:26      0   1484      0      0      0      0      0    600      0      0
+2020-01-01 15:36    204    906      0      0     51     83    108    358     51      0
+```
+
+Example (band taken off, then charged, then worn again):
+
+```
+window end         walk    run  other  sleep  still  light    mod    int   rest    chg
+2020-01-02 10:06      8      0      0      0    569     30      1      0    569      0
+2020-01-02 10:16      0      0      0    402    600      0      0      0    198      0
+                  ... window grid shifted (e.g. charging started)
+2020-01-02 10:31      0      0      0      0      0      0      0      0      0    600
+2020-01-02 10:41      0      0      0      0      0      0      0      0      0    600
+2020-01-02 10:51      0      0      0      0      0      0      0      0      0    600
+2020-01-02 11:01      0      0      0      0    299     24      0      0    299      0
+```
+
+What the columns mean, as far as known:
+
+| Column | Meaning | Confidence |
+|---|---|---|
+| window end | end of the 10-minute window | high |
+| `walk`, `run` | steps counted while walking / running | high (timed walk and run) |
+| `other` | a third step counter, counting while walking; part of the step total | medium (daily totals) |
+| `sleep` | seconds of the window classified as sleep | high (night's sleep) |
+| `still`, `light`, `mod`, `int` | seconds per activity level; `still` includes sleep; all zero while charging | medium |
+| `rest` | seconds awake at rest | medium (one charging cycle) |
+| `chg` | seconds on the charger | medium (one charging cycle) |
+| `unknown_*` (CSV only) | further raw values whose meaning is not known | - |
+
+`sleep`, `rest`, `chg` and the band's own split into three activity levels (CSV:
+`unknown_state_2` to `unknown_state_4`) add up to the length of the window.
 
 - Read-only: the band is asked only for the number of packets and for the packets themselves;
   the data stays on the band. Every read delivers it again; the store keeps each packet once.
 - As with the recordings, read it before the Hilo app synchronizes.
 - `--delete-after-read` does not touch it.
-- Python: `RawStore().context_packets("hilo_band")` returns the raw packets.
-
-Decoding it is open work. A first look suggests time-stamped entries; sleep periods, a known
-walk or run, and daily step totals are natural reference points to test a decoding against.
+- The band writes the data in blocks, so the latest windows can take up to about an hour to
+  appear. Windows the band did not record are shown as missing; this was seen after several
+  connections in a short time, so avoid polling the band frequently.
+- There is no "not worn" flag: a band lying still off the wrist is counted as `sleep` after
+  about ten minutes. Use `chg` to exclude charging, and the PPG signal itself to tell whether
+  the band was worn.
+- When charging starts, the band starts a new window grid; the few minutes before it are not
+  recorded, and of the last charging window only the part after unplugging is counted.
+- `--daily` adds up the band's own counters. Other software may derive different totals from
+  the same data, for example while running.
+- The field meanings were inferred on one band (firmware G1-3.x) from a night's sleep, a timed
+  walk, a timed run and one charging cycle. Decoding code: `ppgwb.devices.hilo_band.context`.
 
 ### Trigger a measurement (`--mode triggered`)
 
@@ -249,7 +300,7 @@ delete" for the opt-in.
 
 ## Known limitations
 
-- Context data is read but not decoded (format unknown).
+- Context data: some fields are still unknown, and the known ones rest on observations of one band.
 - Recordings started with `--mode triggered` are not kept in the band's memory; only the
   automatic recordings are, so only those are affected by `--delete-after-read`.
 - Recordings with missing packets are marked `quality["complete"] = False`.

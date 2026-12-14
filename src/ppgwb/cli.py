@@ -463,6 +463,104 @@ def _cmd_battery(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_context(args: argparse.Namespace) -> int:
+    import csv
+
+    from ppgwb.devices.hilo_band.context import decode_packets, windows
+    from ppgwb.labeling.import_csv import parse_time
+
+    with _store(args) as store:
+        packets = [p["payload"] for p in store.context_packets(args.device)]
+    rows = windows(decode_packets(packets))
+    t0 = parse_time(args.time_from) if args.time_from else None
+    t1 = parse_time(args.time_to) if args.time_to else None
+    rows = [w for w in rows if (t0 is None or w.t_end > t0) and (t1 is None or w.t_end <= t1)]
+    if not rows:
+        print(
+            "no context data stored for this period - read it with 'ppgwb read hilo_band --context'"
+        )
+        return 0
+
+    def local(t: float, fmt: str = "%Y-%m-%d %H:%M") -> str:
+        return datetime.fromtimestamp(t).strftime(fmt)
+
+    cols = [
+        "walk_steps",
+        "run_steps",
+        "other_steps",
+        "sleep_s",
+        "still_s",
+        "light_s",
+        "moderate_s",
+        "intense_s",
+        "rest_s",
+        "charging_s",
+    ]
+    if args.csv:
+        unknown = sorted({k for w in rows for k in w.unknown})
+        with open(args.csv, "w", newline="") as f:
+            wr = csv.writer(f)
+            wr.writerow(["window_end", *cols, *(f"unknown_{k}" for k in unknown)])
+            for w in rows:
+                wr.writerow(
+                    [datetime.fromtimestamp(w.t_end).astimezone().isoformat()]
+                    + ["" if getattr(w, c) is None else getattr(w, c) for c in cols]
+                    + [w.unknown.get(k, "") for k in unknown]
+                )
+        print(f"{len(rows)} windows -> {args.csv}")
+        return 0
+
+    def show(v: int | None) -> str:
+        return "-" if v is None else str(v)
+
+    if args.daily:
+        days: dict[str, list] = {}
+        for w in rows:
+            days.setdefault(local(w.t_end - 1, "%Y-%m-%d"), []).append(w)
+        print(
+            f"{'day':10s}  windows  {'walk':>6s}  {'run':>6s}  {'other':>5s}  {'steps':>6s}"
+            f"  {'sleep h':>7s}  {'intense min':>11s}  {'charging h':>10s}"
+        )
+        for d, ws in days.items():
+            tot = {c: sum(getattr(w, c) or 0 for w in ws) for c in cols}
+            steps = tot["walk_steps"] + tot["run_steps"] + tot["other_steps"]
+            print(
+                f"{d:10s}  {len(ws):7d}  {tot['walk_steps']:6d}  {tot['run_steps']:6d}"
+                f"  {tot['other_steps']:5d}  {steps:6d}  {tot['sleep_s'] / 3600:7.1f}"
+                f"  {tot['intense_s'] / 60:11.0f}  {tot['charging_s'] / 3600:10.1f}"
+            )
+        print(
+            "# sums of the band's raw counters; windows missing from the band are not counted, "
+            "and other software may count differently (e.g. while running)"
+        )
+        return 0
+
+    print(
+        f"{'window end':16s}  {'walk':>5s}  {'run':>5s}  {'other':>5s}  {'sleep':>5s}"
+        f"  {'still':>5s}  {'light':>5s}  {'mod':>5s}  {'int':>5s}  {'rest':>5s}  {'chg':>5s}"
+    )
+    prev = None
+    for w in rows:
+        if prev is not None and w.t_end - prev > 600 + 60:
+            n_missing = round((w.t_end - prev) / 600) - 1
+            if n_missing >= 1:
+                print(f"{'':16s}  ... {n_missing} window(s) missing")
+            else:
+                print(f"{'':16s}  ... window grid shifted (e.g. charging started)")
+        print(
+            f"{local(w.t_end):16s}  "
+            + "  ".join(f"{show(getattr(w, c)):>5s}" for c in cols[:3])
+            + "  "
+            + "  ".join(f"{show(getattr(w, c)):>5s}" for c in cols[3:])
+        )
+        prev = w.t_end
+    print(
+        "# steps per window; other columns = seconds of the 600 s window "
+        "(still includes sleep; rest = awake at rest; chg = charging). EXPERIMENTAL"
+    )
+    return 0
+
+
 def _cmd_import_references(args: argparse.Namespace) -> int:
     from ppgwb.labeling import read_reference_csv
 
@@ -926,6 +1024,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--device", help="only this device, e.g. hilo_band")
     p.add_argument("--days", type=float, help="only the last N days")
     p.set_defaults(func=_cmd_battery)
+
+    p = sub.add_parser(
+        "context", help="hilo_band, EXPERIMENTAL: decoded context data per 10-minute window"
+    )
+    p.add_argument("--device", default="hilo_band", help="device (default hilo_band)")
+    p.add_argument("--from", dest="time_from", metavar="FROM", help="start, local time")
+    p.add_argument("--to", dest="time_to", metavar="TO", help="end, local time")
+    p.add_argument("--daily", action="store_true", help="one line per day with totals")
+    p.add_argument("--csv", metavar="PATH", help="write all windows incl. unknown fields as CSV")
+    p.set_defaults(func=_cmd_context)
 
     p = sub.add_parser("export", help="export one recording in the standard format")
     p.add_argument("record_id")
