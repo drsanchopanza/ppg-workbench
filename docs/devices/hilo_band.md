@@ -190,11 +190,11 @@ Example (a 35-minute run):
 
 ```
 window end         walk    run  other  sleep  still  light    mod    int
-2020-01-01 14:56    120      9     65      0    358    202     32      2
-2020-01-01 15:06    101   1295     -6      0      0     45     41    514
+2020-01-01 14:56    120      9     12      0    358    202     32      2
+2020-01-01 15:06    101   1295      0      0      0     45     41    514
 2020-01-01 15:16      0   1498      0      0      0      0      0    600
 2020-01-01 15:26      0   1484      0      0      0      0      0    600
-2020-01-01 15:36    204    906     61      0     51     83    108    358
+2020-01-01 15:36    204    906      0      0     51     83    108    358
 ```
 
 What the columns mean, as far as known:
@@ -203,7 +203,7 @@ What the columns mean, as far as known:
 |---|---|---|
 | window end | end of the 10-minute window | high |
 | `walk`, `run` | steps counted while walking / running | high (timed walk and run) |
-| `other` | a third, signed step counter; part of the step total | medium |
+| `other` | a third step counter, counting while walking; part of the step total | medium (daily totals) |
 | `sleep` | seconds of the window classified as sleep | high (night's sleep) |
 | `still`, `light`, `mod`, `int` | seconds per activity level; with `sleep` they add up to 600 | medium |
 | `unknown_*` (CSV only) | further raw values whose meaning is not known | - |

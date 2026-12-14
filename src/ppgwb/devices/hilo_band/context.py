@@ -20,7 +20,7 @@ Record types:
 
 ==========  =========================================================================
 ``0x80``    seconds per state in the window; value 1 is sleep (sums to 600 s)
-``0x81``    step counters: walking, running, a third signed counter, unknown
+``0x81``    step counters: walking, running, a signed value of unknown meaning, a third counter
 ``0x82``    seconds per activity level: still, light, moderate, intense, unknown
 ``0x83``    event entries (irregular, e.g. around connections); kept raw
 ==========  =========================================================================
@@ -72,7 +72,7 @@ class ContextWindow:
 
     @property
     def steps(self) -> int | None:
-        """Sum of the three step counters, as counted by the band."""
+        """Walking + running + other steps, as counted by the band."""
         if self.walk_steps is None:
             return None
         return self.walk_steps + (self.run_steps or 0) + (self.other_steps or 0)
@@ -166,8 +166,8 @@ def windows(records: Iterable[ContextRecord]) -> list[ContextWindow]:
         w = by_t.setdefault(r.t_unix, ContextWindow(r.t_unix))
         if r.type == 0x81:
             v = r.values(signed=[2])
-            w.walk_steps, w.run_steps, w.other_steps = v[0], v[1], v[2]
-            w.unknown["steps_3"] = v[3]
+            w.walk_steps, w.run_steps, w.other_steps = v[0], v[1], v[3]
+            w.unknown["signed_2"] = v[2]
         elif r.type == 0x80:
             v = r.values()
             w.sleep_s = v[1]

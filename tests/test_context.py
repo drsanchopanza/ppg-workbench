@@ -17,7 +17,7 @@ def rec(typ: int, t: int, values: list[int], signed: tuple[int, ...] = ()) -> by
 
 def window(t: int, walk=10, run=0, other=5, sleep=0) -> bytes:
     return (
-        rec(0x81, t, [walk, run, other, 7], signed=(2,))
+        rec(0x81, t, [walk, run, -6, other], signed=(2,))
         + rec(0x80, t, [0, sleep, 100, 20, 0, 480 - sleep])
         + rec(0x82, t, [480 - sleep, 90, 20, 0, 10, 0, 0])
     )
@@ -65,10 +65,10 @@ def test_missing_packet_is_not_glued_over():
 
 
 def test_window_fields_and_signed_counter():
-    pk = packets(window(T0, walk=101, run=1295, other=-6, sleep=0) + window(T0 + 600, sleep=480))
+    pk = packets(window(T0, walk=101, run=1295, other=12, sleep=0) + window(T0 + 600, sleep=480))
     a, b = windows(decode_packets(pk))
-    assert (a.walk_steps, a.run_steps, a.other_steps, a.steps) == (101, 1295, -6, 1390)
-    assert a.unknown["steps_3"] == 7
+    assert (a.walk_steps, a.run_steps, a.other_steps, a.steps) == (101, 1295, 12, 1408)
+    assert a.unknown["signed_2"] == -6
     assert (a.still_s, a.light_s, a.moderate_s, a.intense_s) == (480, 90, 20, 0)
     assert b.sleep_s == 480 and b.still_s == 0
 
