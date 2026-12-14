@@ -2,8 +2,8 @@
 
 EXPERIMENTAL. The raw packets are stored by ``ppgwb read hilo_band --context``. Their layout
 and the meaning of the fields below were inferred from controlled observations on one band
-(a night's sleep, a timed walk, a timed run). Fields whose meaning is not known are kept as
-``unknown_*`` with their raw value. Treat all names as provisional.
+(a night's sleep, a timed walk, a timed run, a charging cycle). Fields whose meaning is not
+known are kept as ``unknown_*`` with their raw value. Treat all names as provisional.
 
 Layout as observed:
 
@@ -19,10 +19,12 @@ Layout as observed:
 Record types:
 
 ==========  =========================================================================
-``0x80``    seconds per state in the window; value 1 is sleep (sums to 600 s)
+``0x80``    seconds per state, adding up to the window: charging, sleep, three activity
+            levels (unknown), awake at rest
 ``0x81``    step counters: walking, running, a signed value of unknown meaning, a third counter
-``0x82``    seconds per activity level: still, light, moderate, intense, unknown
-``0x83``    event entries (irregular, e.g. around connections); kept raw
+``0x82``    seconds per activity level: still (including sleep), light, moderate, intense,
+            unknown; all zero while charging
+``0x83``    event entries (irregular: around connections, when charging starts); kept raw
 ==========  =========================================================================
 """
 
@@ -64,6 +66,8 @@ class ContextWindow:
     run_steps: int | None = None
     other_steps: int | None = None
     sleep_s: int | None = None
+    rest_s: int | None = None
+    charging_s: int | None = None
     still_s: int | None = None
     light_s: int | None = None
     moderate_s: int | None = None
@@ -170,8 +174,8 @@ def windows(records: Iterable[ContextRecord]) -> list[ContextWindow]:
             w.unknown["signed_2"] = v[2]
         elif r.type == 0x80:
             v = r.values()
-            w.sleep_s = v[1]
-            w.unknown.update(state_0=v[0], state_2=v[2], state_3=v[3], state_4=v[4], state_5=v[5])
+            w.charging_s, w.sleep_s, w.rest_s = v[0], v[1], v[5]
+            w.unknown.update(state_2=v[2], state_3=v[3], state_4=v[4])
         elif r.type == 0x82:
             v = r.values()
             w.still_s, w.light_s, w.moderate_s, w.intense_s = v[0], v[1], v[2], v[3]

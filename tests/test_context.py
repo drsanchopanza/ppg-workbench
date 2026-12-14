@@ -19,7 +19,7 @@ def window(t: int, walk=10, run=0, other=5, sleep=0) -> bytes:
     return (
         rec(0x81, t, [walk, run, -6, other], signed=(2,))
         + rec(0x80, t, [0, sleep, 100, 20, 0, 480 - sleep])
-        + rec(0x82, t, [480 - sleep, 90, 20, 0, 10, 0, 0])
+        + rec(0x82, t, [480, 90, 20, 0, 10, 0, 0])
     )
 
 
@@ -70,7 +70,19 @@ def test_window_fields_and_signed_counter():
     assert (a.walk_steps, a.run_steps, a.other_steps, a.steps) == (101, 1295, 12, 1408)
     assert a.unknown["signed_2"] == -6
     assert (a.still_s, a.light_s, a.moderate_s, a.intense_s) == (480, 90, 20, 0)
-    assert b.sleep_s == 480 and b.still_s == 0
+    assert (a.sleep_s, a.rest_s, a.charging_s) == (0, 480, 0)
+    assert (b.sleep_s, b.rest_s, b.still_s) == (480, 0, 480)  # still includes sleep
+
+
+def test_charging_window():
+    pk = packets(
+        rec(0x81, T0, [0, 0, 0, 0])
+        + rec(0x80, T0, [600, 0, 0, 0, 0, 0])
+        + rec(0x82, T0, [0, 0, 0, 0, 0, 0, 0])
+    )
+    (w,) = windows(decode_packets(pk))
+    assert (w.charging_s, w.sleep_s, w.rest_s, w.still_s, w.steps) == (600, 0, 0, 0, 0)
+    assert "state_0" not in w.unknown and "state_5" not in w.unknown
 
 
 def test_garbage_and_events_are_skipped():
@@ -91,10 +103,12 @@ def test_cli_context(tmp_path, capsys):
     assert main(["--db", str(db), "context"]) == 0
     out = capsys.readouterr().out
     assert "2 window(s) missing" in out
+    assert out.splitlines()[0].split()[-2:] == ["rest", "chg"]
     assert main(["--db", str(db), "context", "--daily"]) == 0
     assert "45" in capsys.readouterr().out  # 3 windows x (10 + 0 + 5) steps
     csv_path = tmp_path / "c.csv"
     assert main(["--db", str(db), "context", "--csv", str(csv_path)]) == 0
     lines = csv_path.read_text().splitlines()
     assert lines[0].startswith("window_end,walk_steps,run_steps,other_steps")
+    assert "rest_s,charging_s" in lines[0] and "unknown_state_0" not in lines[0]
     assert len(lines) == 4

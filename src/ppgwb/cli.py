@@ -493,6 +493,8 @@ def _cmd_context(args: argparse.Namespace) -> int:
         "light_s",
         "moderate_s",
         "intense_s",
+        "rest_s",
+        "charging_s",
     ]
     if args.csv:
         unknown = sorted({k for w in rows for k in w.unknown})
@@ -517,7 +519,7 @@ def _cmd_context(args: argparse.Namespace) -> int:
             days.setdefault(local(w.t_end - 1, "%Y-%m-%d"), []).append(w)
         print(
             f"{'day':10s}  windows  {'walk':>6s}  {'run':>6s}  {'other':>5s}  {'steps':>6s}"
-            f"  {'sleep h':>7s}  {'intense min':>11s}"
+            f"  {'sleep h':>7s}  {'intense min':>11s}  {'charging h':>10s}"
         )
         for d, ws in days.items():
             tot = {c: sum(getattr(w, c) or 0 for w in ws) for c in cols}
@@ -525,7 +527,7 @@ def _cmd_context(args: argparse.Namespace) -> int:
             print(
                 f"{d:10s}  {len(ws):7d}  {tot['walk_steps']:6d}  {tot['run_steps']:6d}"
                 f"  {tot['other_steps']:5d}  {steps:6d}  {tot['sleep_s'] / 3600:7.1f}"
-                f"  {tot['intense_s'] / 60:11.0f}"
+                f"  {tot['intense_s'] / 60:11.0f}  {tot['charging_s'] / 3600:10.1f}"
             )
         print(
             "# sums of the band's raw counters; windows missing from the band are not counted, "
@@ -535,12 +537,16 @@ def _cmd_context(args: argparse.Namespace) -> int:
 
     print(
         f"{'window end':16s}  {'walk':>5s}  {'run':>5s}  {'other':>5s}  {'sleep':>5s}"
-        f"  {'still':>5s}  {'light':>5s}  {'mod':>5s}  {'int':>5s}"
+        f"  {'still':>5s}  {'light':>5s}  {'mod':>5s}  {'int':>5s}  {'rest':>5s}  {'chg':>5s}"
     )
     prev = None
     for w in rows:
         if prev is not None and w.t_end - prev > 600 + 60:
-            print(f"{'':16s}  ... {round((w.t_end - prev) / 600) - 1} window(s) missing")
+            n_missing = round((w.t_end - prev) / 600) - 1
+            if n_missing >= 1:
+                print(f"{'':16s}  ... {n_missing} window(s) missing")
+            else:
+                print(f"{'':16s}  ... window grid shifted (e.g. charging started)")
         print(
             f"{local(w.t_end):16s}  "
             + "  ".join(f"{show(getattr(w, c)):>5s}" for c in cols[:3])
@@ -549,7 +555,8 @@ def _cmd_context(args: argparse.Namespace) -> int:
         )
         prev = w.t_end
     print(
-        "# steps per window; sleep/still/light/mod/int = seconds of the 600 s window. EXPERIMENTAL"
+        "# steps per window; other columns = seconds of the 600 s window "
+        "(still includes sleep; rest = awake at rest; chg = charging). EXPERIMENTAL"
     )
     return 0
 
