@@ -31,7 +31,7 @@ also keep the [shape vector](#shape-models).
 
 A person's absolute level is a large, person-specific constant; the pulse waveform carries the
 *trend* around it. Removing that constant first lets a model spend its capacity on the trend, and
-it matters for models that shrink toward zero rather than toward the target mean (`krr(rbf)`).
+it helps models that regularize strongly toward the training mean (`krr(rbf)`).
 
 The baseline is estimated directly from **cuff reference values** read over Bluetooth:
 
@@ -164,9 +164,11 @@ missing feature values with the per-column median first.
   with distance — large `gamma` = very local, small `gamma` = very smooth), and `alpha`
   regularizes, shrinking the solution toward zero. Both are chosen by an inner CV. KRR gives a
   smooth, globally consistent surface, which tends to fit pulse-shape-to-target relationships
-  well. Because the shrinkage pulls the solution toward zero, KRR is sensitive to the scale of
-  the target and works best when the target is centered near zero (e.g. a residual rather than a
-  raw absolute value).
+  well. Kernel ridge has no intercept: on its own, the shrinkage pulls predictions toward zero,
+  most of all for recordings unlike the training set. `krr(rbf)` therefore centers the target
+  (subtracts the training mean before fitting and adds it back after), so it falls back to the
+  training mean instead. A residual target is still preferable, because the personal level then
+  does not have to be learned at all.
 
 - **`avg(krr+rf)` — equal-weight ensemble.** The mean of the `krr(rbf)` and `random-forest`
   predictions. A smooth global model and a local tree model make partly uncorrelated errors, so

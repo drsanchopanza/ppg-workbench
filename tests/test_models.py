@@ -81,3 +81,22 @@ def test_blocked_splits_are_contiguous_in_time():
     for _, te in blocked_time_splits(ds.t, 5):
         times = np.sort(ds.t[te])
         assert np.all(np.diff(times) == 100.0)  # one contiguous block
+
+
+def test_krr_falls_back_to_the_training_mean_on_absolute_targets():
+    """Away from the training data KRR must shrink to the target mean, not to 0.
+
+    Regression test: on absolute blood-pressure targets (~130 mmHg, few training pairs) the
+    uncentered kernel ridge predicted far too low for recordings unlike the training set.
+    """
+    pytest.importorskip("sklearn")
+    from ppgwb.models.baselines import feature_models
+
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(12, 5))
+    y = 130.0 + rng.normal(scale=3.0, size=12)
+    X_far = X[:3] + 8.0  # unlike every training row
+    models = feature_models(gate_index=0)
+    for name in ("krr(rbf)", "avg(krr+rf)", "moe(sqi)"):
+        pred = np.ravel(models[name].fit(X, y).predict(X_far))
+        assert np.all(np.abs(pred - y.mean()) < 10), (name, pred)
