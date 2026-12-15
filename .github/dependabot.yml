@@ -1,0 +1,14 @@
+# Version updates for the GitHub Actions used in CI only. Python packages are not pinned
+# (lower bounds only), so CI always installs their latest versions; the weekly scheduled CI
+# run catches breakage from new releases.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "CI"
