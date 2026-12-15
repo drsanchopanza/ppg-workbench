@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 from scipy.stats import spearmanr
+from sklearn.compose import TransformedTargetRegressor
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.impute import SimpleImputer
 from sklearn.kernel_ridge import KernelRidge
@@ -80,13 +81,22 @@ def _inner_cv() -> KFold:
 
 
 def _krr():
+    """RBF kernel ridge on a centered target.
+
+    Kernel ridge has no intercept: away from the training data its prediction shrinks to 0.
+    Centering the target makes it shrink to the training mean instead, which matters for
+    absolute targets (e.g. cuff mmHg) and is near-neutral for residual targets around 0.
+    """
     return GridSearchCV(
-        make_pipeline(
-            SimpleImputer(strategy="median"), StandardScaler(), KernelRidge(kernel="rbf")
+        TransformedTargetRegressor(
+            regressor=make_pipeline(
+                SimpleImputer(strategy="median"), StandardScaler(), KernelRidge(kernel="rbf")
+            ),
+            transformer=StandardScaler(with_std=False),
         ),
         {
-            "kernelridge__alpha": [0.03, 0.1, 0.3, 1, 3],
-            "kernelridge__gamma": [0.001, 0.003, 0.01, 0.03],
+            "regressor__kernelridge__alpha": [0.03, 0.1, 0.3, 1, 3],
+            "regressor__kernelridge__gamma": [0.001, 0.003, 0.01, 0.03],
         },
         cv=_inner_cv(),
         scoring="neg_mean_absolute_error",
