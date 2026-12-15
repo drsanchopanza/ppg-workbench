@@ -7,6 +7,8 @@ on:
   pull_request:
     paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
+  schedule:
+    - cron: "0 5 * * 1"  # weekly, Monday 05:00 UTC: catch breakage from new package releases
 
 permissions:
   contents: read
